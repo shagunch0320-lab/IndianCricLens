@@ -141,11 +141,11 @@ def preprocess_dataset() -> None:
         else:
             child.unlink()
 
-    detector = MTCNN(keep_all=True, device=DEVICE)
+    detector = MTCNN(keep_all=True, device="cpu")
     report_rows: list[dict[str, object]] = []
     class_images: dict[str, list[Path]] = {}
 
-    print(f"Using {DEVICE.upper()} for MTCNN face detection.")
+    print(f"Using CPU for MTCNN face detection.")
     for player_dir in player_dirs:
         image_paths = sorted(
             (
