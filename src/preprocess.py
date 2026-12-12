@@ -16,7 +16,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from src.config import (
     CLASS_NAMES_PATH,
     DATASET_REPORT_PATH,
-    DEVICE,
+    DETECTOR_DEVICE,
     FACE_DETECTION_CONFIDENCE,
     IMAGE_SIZE,
     MIN_FACES_PER_PLAYER,
@@ -91,7 +91,9 @@ def _split_manifest(
         for image_path in sorted(image_paths):
             rows.append(
                 {
-                    "image_path": image_path.relative_to(PROCESSED_DIR.parent).as_posix(),
+                    "image_path": image_path.resolve()
+                    .relative_to(PROCESSED_DIR.parent.resolve())
+                    .as_posix(),
                     "folder_name": folder_name,
                     "display_name": display_names[folder_name],
                     "split": "test" if image_path in test_paths else "train",
@@ -141,11 +143,11 @@ def preprocess_dataset() -> None:
         else:
             child.unlink()
 
-    detector = MTCNN(keep_all=True, device="cpu")
+    detector = MTCNN(keep_all=True, device=DETECTOR_DEVICE)
     report_rows: list[dict[str, object]] = []
     class_images: dict[str, list[Path]] = {}
 
-    print(f"Using CPU for MTCNN face detection.")
+    print(f"Using {DETECTOR_DEVICE.upper()} for MTCNN face detection.")
     for player_dir in player_dirs:
         image_paths = sorted(
             (
