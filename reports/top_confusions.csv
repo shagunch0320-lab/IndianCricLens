@@ -1,0 +1,21 @@
+player_a_folder,player_a,player_b_folder,player_b,a_misclassified_as_b,b_misclassified_as_a,total_confusions
+ekta_bisht,Ekta Bisht,smriti_mandhana,Smriti Mandhana,0,2,2
+jaya_sharma,Jaya Sharma,sukanya_parida,Sukanya Parida,2,0,2
+karn_sharma,Karn Sharma,soni_yadav,Soni Yadav,0,2,2
+mohinder_amarnath,Mohinder Amarnath,surinder_amarnath,Surinder Amarnath,2,0,2
+neha_tanwar,Neha Tanwar,shilpa_gupta,Shilpa Gupta,2,0,2
+sanjeev_sharma,Sanjeev Sharma,surinder_khanna,Surinder Khanna,1,1,2
+aashish_kapoor,Aashish Kapoor,vivek_razdan,Vivek Razdan,0,1,1
+aavishkar_salvi,Aavishkar Salvi,ekta_bisht,Ekta Bisht,1,0,1
+aavishkar_salvi,Aavishkar Salvi,ravi_bishnoi,Ravi Bishnoi,0,1,1
+aavishkar_salvi,Aavishkar Salvi,utpal_chatterjee,Utpal Chatterjee,1,0,1
+abey_kuruvilla,Abey Kuruvilla,avesh_khan,Avesh Khan,1,0,1
+abey_kuruvilla,Abey Kuruvilla,yuzvendra_chahal,Yuzvendra Chahal,1,0,1
+abhijit_kale,Abhijit Kale,anagha_deshpande,Anagha Deshpande,0,1,1
+abhijit_kale,Abhijit Kale,devang_gandhi,Devang Gandhi,0,1,1
+abhijit_kale,Abhijit Kale,virat_kohli,Virat Kohli,1,0,1
+abhimanyu_mithun,Abhimanyu Mithun,manish_pandey,Manish Pandey,1,0,1
+abhishek_nayar,Abhishek Nayar,ashok_dinda,Ashok Dinda,1,0,1
+ajay_jadeja,Ajay Jadeja,harbhajan_singh1,Harbhajan Singh,1,0,1
+ajay_ratra,Ajay Ratra,rashid_patel,Rashid Patel,0,1,1
+ajay_sharma,Ajay Sharma,ashok_dinda,Ashok Dinda,1,0,1

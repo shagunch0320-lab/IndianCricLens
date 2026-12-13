@@ -1,0 +1,20 @@
+{
+  "model": "RBF SVM",
+  "setting": "flip_only",
+  "hyperparameters": {
+    "C": 10.0,
+    "gamma": "scale"
+  },
+  "cv_accuracy": 0.7854849893330687,
+  "cv_accuracy_std": 0.005269641772023811,
+  "test_top1_accuracy": 0.7948504983388704,
+  "test_top5_accuracy": 0.8513289036544851,
+  "test_macro_f1": 0.7911281778391412,
+  "test_prediction_basis": "RBF SVM decision-function ranking; calibrated probabilities are used for confidence and Unknown rejection.",
+  "train_rows_before_cleaning": 5002,
+  "train_rows_used": 10004,
+  "test_rows": 1204,
+  "players": 301,
+  "test_rows_used_for_fitting": false,
+  "runtime_seconds": 113.67179262498394
+}

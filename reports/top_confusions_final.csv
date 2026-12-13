@@ -1,0 +1,21 @@
+player_1,player_2,player_1_misclassified_as_player_2,player_2_misclassified_as_player_1,total_confusions
+Amita Sharma,Jaya Sharma,1,2,3
+Sudhakar Rao,T E Srinivasan,0,3,3
+Gopal Sharma,Randhir Singh,1,1,2
+Meghna Singh,Neha Tanwar,0,2,2
+Meghna Singh,Ritu Dhrub,1,1,2
+Mohinder Amarnath,Surinder Amarnath,2,0,2
+Noel David,Ramesh Powar,0,2,2
+Pochiah Krishnamurthy,Swagatika Rath,2,0,2
+Rahul Sanghvi,Vijay Dahiya,0,2,2
+Sanjay Raul,T E Srinivasan,2,0,2
+Soni Yadav,Vijay Yadav,2,0,2
+Sudhakar Rao,Thirunavukkarasu Kumaran,0,2,2
+Aashish Kapoor,Vivek Razdan,0,1,1
+Aavishkar Salvi,Ekta Bisht,1,0,1
+Aavishkar Salvi,Sairaj Bahutule,1,0,1
+Abhijit Kale,Dodda Ganesh,0,1,1
+Abhijit Kale,Nikhil Chopra,1,0,1
+Abhijit Kale,Raju Kulkarni,0,1,1
+Abhimanyu Mithun,Nikhil Chopra,1,0,1
+Abhishek Nayar,Eknath Solkar,1,0,1

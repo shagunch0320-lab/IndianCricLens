@@ -1,0 +1,14 @@
+{
+  "setting": "flip_only",
+  "model": "Cosine KNN",
+  "use_cleaning": false,
+  "cleaning_threshold": null,
+  "use_flip_augmentation": true,
+  "best_parameters": {
+    "n_neighbors": 3
+  },
+  "cv_accuracy": 0.7868839901084531,
+  "selection_basis": "highest stratified CV accuracy on training rows",
+  "hyperparameter_search": "The Phase 4 CV-selected C=10 was fixed; gamma, KNN k, and cleaning thresholds were selected by stratified train-only CV.",
+  "min_train_faces_after_cleaning": 10
+}
