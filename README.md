@@ -2,8 +2,9 @@
 
 This project detects faces in an image and identifies each face as one of the
 301 players retained from the Indian cricketer image dataset. Faces with low
-maximum class probability are labeled **Unknown**. It is an educational
-prototype for public figures, not a general-purpose or surveillance system.
+cosine similarity to the predicted player's training embeddings are labeled
+**Unknown**. It is an educational prototype for public figures, not a
+general-purpose or surveillance system.
 
 ## Dataset and split
 
@@ -149,27 +150,53 @@ the 15 configured well-known players in
 
 ### Unknown rejection
 
-The rejection threshold is selected using out-of-fold known training faces
-and 30 entire player classes held out from the training split as unknowns.
-The selected default is **0.3164**, chosen to maximize the harmonic mean of
-the known-correct-accept rate and unknown rejection rate. At this threshold,
-43.2% of known faces are accepted; 82.7% of accepted known faces are correct,
-and 38.8% of held-out unknown faces are rejected.
+The rejection score is cosine similarity between the flip-averaged query
+embedding and either the nearest augmented training embedding of the
+classifier-predicted player or that player's normalized embedding centroid.
+Calibration uses three-fold out-of-fold predictions for 271 known players
+(4,505 faces) and holds 30 complete player identities (497 train faces) out
+as unknowns. It never uses the test split.
+
+The nearest-training-embedding score performed better than the class-centroid
+score at the required minimum of 85% known-face acceptance, so it is selected.
+The configured default threshold is **0.6397**. It accepts 85.02% of known
+faces, 91.41% of those accepted known faces are correctly classified, and it
+rejects 55.53% of held-out unknown faces.
+
+| Similarity method | Threshold | Known acceptance | Accuracy when accepted | Unknown rejection |
+|---|---:|---:|---:|---:|
+| Nearest training embedding (selected) | **0.6397** | **85.02%** | **91.41%** | **55.53%** |
+| Class centroid | 0.5499 | 85.02% | 87.70% | 35.01% |
+
+Nearest-training score trade-off at several thresholds:
 
 | Threshold | Known acceptance | Accuracy when accepted | Unknown rejection |
 |---:|---:|---:|---:|
-| 0.3000 | 48.3% | 82.1% | 33.0% |
-| **0.3164** | **43.2%** | **82.7%** | **38.8%** |
-| 0.4000 | 22.7% | 85.0% | 63.6% |
-| 0.5000 | 8.6% | 88.6% | 83.9% |
+| 0.5000 | 95.98% | 82.45% | 10.06% |
+| 0.6000 | 88.17% | 88.85% | 38.03% |
+| **0.6397** | **85.02%** | **91.41%** | **55.53%** |
+| 0.7000 | 78.65% | 95.31% | 74.04% |
 
-This shows the coverage/rejection trade-off is limited: increasing the
-threshold rejects more held-out unknown players but also rejects many known
-players. These unknowns are excluded training-set players, not arbitrary
-people or a substitute for testing on a separate unknown-person dataset. The
-full table, chart, and calibration details are in
+Increasing the threshold rejects more held-out unknown players but also
+reduces known-face coverage. These unknowns are excluded training-set players,
+not arbitrary people or a substitute for testing on a separate unknown-person
+dataset. The full threshold table, chart, and calibration details are in
 `reports/unknown_tradeoff.csv`, `reports/unknown_tradeoff.png`, and
 `reports/unknown_calibration.json`. The test split is excluded from calibration.
+
+### Final pipeline test results
+
+After fixing the model and the train-calibrated cosine threshold, the deployed
+pipeline was evaluated on the 1,204 held-out test rows using their saved,
+flip-averaged FaceNet embeddings. The test rows were not used for fitting or
+threshold selection; the configured cosine threshold remains 0.6397.
+
+| Metric | Result |
+|---|---:|
+| Test faces accepted | 86.63% (1,043/1,204) |
+| Top-1 accuracy among accepted faces | 90.03% |
+| Overall top-1 accuracy (Unknown counts as wrong) | 77.99% |
+| Correctly classified faces rejected as Unknown | 1.88% (18/957) |
 
 ### Scaling experiment
 

@@ -16,25 +16,25 @@ from sklearn.model_selection import StratifiedKFold
 from src.config import (
     CV_FOLDS,
     FINAL_SETTINGS_PATH,
+    MIN_KNOWN_FACE_ACCEPTANCE,
     RANDOM_SEED,
     REPORTS_DIR,
     UNKNOWN_CURVE_POINTS,
     UNKNOWN_CALIBRATION_PATH,
     UNKNOWN_HOLDOUT_PLAYERS,
     UNKNOWN_PLOT_PATH,
-    UNKNOWN_THRESHOLD_CANDIDATES,
+    UNKNOWN_SIMILARITY_THRESHOLD_CANDIDATES,
     UNKNOWN_TRADEOFF_PATH,
 )
 from src.experiment_utils import (
-    class_score_matrix,
-    class_probability_matrix,
+    class_predictions,
+    class_similarity_scores,
     flip_test_features,
     load_dataset,
     load_flipped_embeddings,
     load_joblib,
     make_classifier,
     prepare_training_rows,
-    require_new_outputs,
 )
 
 
@@ -43,11 +43,14 @@ def _known_oof_scores(
     labels: np.ndarray,
     flipped: np.ndarray | None,
     settings: dict[str, Any],
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[dict[str, np.ndarray], np.ndarray]:
     splits = StratifiedKFold(
         n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_SEED
     )
-    max_probabilities = np.empty(len(labels), dtype=np.float64)
+    methods = ("nearest_training", "class_centroid")
+    scores = {
+        method: np.empty(len(labels), dtype=np.float64) for method in methods
+    }
     predictions = np.empty(len(labels), dtype=np.int64)
 
     for fold_number, (fit_indices, validation_indices) in enumerate(
@@ -65,7 +68,7 @@ def _known_oof_scores(
         estimator = make_classifier(
             str(settings["model_name"]),
             settings["parameters"],
-            probability=str(settings["model_name"]) == "RBF SVM",
+            probability=False,
         )
         estimator.fit(x_fit, y_fit)
         x_validation = features[validation_indices]
@@ -75,91 +78,106 @@ def _known_oof_scores(
             x_validation = flip_test_features(
                 x_validation, flipped[validation_indices]
             )
-        decision_scores = class_score_matrix(estimator, x_validation)
-        probabilities = class_probability_matrix(estimator, x_validation)
-        best_columns = np.argmax(decision_scores, axis=1)
-        predictions[validation_indices] = estimator.classes_[best_columns]
-        max_probabilities[validation_indices] = np.max(probabilities, axis=1)
+        fold_predictions = class_predictions(estimator, x_validation)
+        predictions[validation_indices] = fold_predictions
+        for method in methods:
+            scores[method][validation_indices] = class_similarity_scores(
+                x_validation,
+                fold_predictions,
+                x_fit,
+                y_fit,
+                method,
+            )
         print(
             f"Known-face CV fold {fold_number}/{CV_FOLDS}: "
             f"{len(validation_indices)} validation rows."
         )
-    return max_probabilities, predictions
+    return scores, predictions
 
 
 def _threshold_table(
-    known_scores: np.ndarray,
+    known_scores: dict[str, np.ndarray],
     known_labels: np.ndarray,
     known_predictions: np.ndarray,
-    unknown_scores: np.ndarray,
+    unknown_scores: dict[str, np.ndarray],
 ) -> pd.DataFrame:
-    observed_scores = np.concatenate((known_scores, unknown_scores))
-    quantile_thresholds = np.quantile(
-        observed_scores, np.linspace(0.0, 1.0, UNKNOWN_CURVE_POINTS)
-    )
-    thresholds = sorted(
-        set(float(value) for value in quantile_thresholds)
-        | set(float(value) for value in UNKNOWN_THRESHOLD_CANDIDATES)
-    )
-    rows: list[dict[str, float]] = []
+    rows: list[dict[str, Any]] = []
     correct = known_predictions == known_labels
-    for threshold in thresholds:
-        accepted_known = known_scores >= threshold
-        rejected_unknown = unknown_scores < threshold
-        correct_accepted = accepted_known & correct
-        accepted_count = int(accepted_known.sum())
-        correct_count = int(correct_accepted.sum())
-        known_correct_accept_rate = float(correct_count / len(known_scores))
-        unknown_rejection_rate = float(rejected_unknown.mean())
-        harmonic_tradeoff_score = (
-            2.0
-            * known_correct_accept_rate
-            * unknown_rejection_rate
-            / (known_correct_accept_rate + unknown_rejection_rate)
-            if known_correct_accept_rate + unknown_rejection_rate
-            else 0.0
+    max_known_rejections = int(
+        np.floor((1.0 - MIN_KNOWN_FACE_ACCEPTANCE) * len(known_predictions))
+    )
+    for method in known_scores:
+        method_known_scores = known_scores[method]
+        method_unknown_scores = unknown_scores[method]
+        observed_scores = np.concatenate(
+            (method_known_scores, method_unknown_scores)
         )
-        rows.append(
-            {
-                "threshold": threshold,
-                "known_acceptance_rate": float(accepted_known.mean()),
-                "known_accuracy_when_accepted": (
-                    float(correct_count / accepted_count) if accepted_count else 0.0
-                ),
-                "known_correct_accept_rate": known_correct_accept_rate,
-                "unknown_rejection_rate": unknown_rejection_rate,
-                "harmonic_tradeoff_score": harmonic_tradeoff_score,
-            }
+        quantile_thresholds = np.quantile(
+            observed_scores, np.linspace(0.0, 1.0, UNKNOWN_CURVE_POINTS)
         )
+        coverage_threshold = np.sort(method_known_scores)[max_known_rejections]
+        thresholds = sorted(
+            set(float(value) for value in quantile_thresholds)
+            | set(float(value) for value in UNKNOWN_SIMILARITY_THRESHOLD_CANDIDATES)
+            | {float(coverage_threshold)}
+        )
+        for threshold in thresholds:
+            accepted_known = method_known_scores >= threshold
+            rejected_unknown = method_unknown_scores < threshold
+            correct_accepted = accepted_known & correct
+            accepted_count = int(accepted_known.sum())
+            correct_count = int(correct_accepted.sum())
+            rows.append(
+                {
+                    "similarity_method": method,
+                    "threshold": threshold,
+                    "known_acceptance_rate": float(accepted_known.mean()),
+                    "known_accuracy_when_accepted": (
+                        float(correct_count / accepted_count)
+                        if accepted_count
+                        else 0.0
+                    ),
+                    "known_correct_accept_rate": float(
+                        correct_count / len(method_known_scores)
+                    ),
+                    "unknown_rejection_rate": float(rejected_unknown.mean()),
+                }
+            )
     return pd.DataFrame(rows).sort_values("threshold", ignore_index=True)
 
 
 def _plot_tradeoff(
-    table: pd.DataFrame, selected_threshold: float, output_path: Path
+    table: pd.DataFrame,
+    selected_method: str,
+    selected_threshold: float,
+    output_path: Path,
 ) -> None:
     figure, axis = plt.subplots(figsize=(8, 6))
-    axis.plot(
-        table["known_correct_accept_rate"],
-        table["unknown_rejection_rate"],
-        marker="o",
-        markersize=3,
-        label="Train/CV thresholds",
-    )
-    selected_row = table.iloc[
-        (table["threshold"] - selected_threshold).abs().argmin()
-    ]
+    for method, method_table in table.groupby("similarity_method", sort=True):
+        curve = method_table.sort_values("known_acceptance_rate")
+        axis.plot(
+            curve["known_acceptance_rate"],
+            curve["unknown_rejection_rate"],
+            marker="o",
+            markersize=3,
+            label=method.replace("_", " "),
+        )
+    selected_row = table[
+        (table["similarity_method"] == selected_method)
+        & np.isclose(table["threshold"], selected_threshold)
+    ].iloc[0]
     axis.scatter(
-        [selected_row["known_correct_accept_rate"]],
+        [selected_row["known_acceptance_rate"]],
         [selected_row["unknown_rejection_rate"]],
         color="#c44e52",
         s=70,
-        label=f"Selected threshold = {selected_threshold:.4f}",
+        label=f"Selected: {selected_method}, {selected_threshold:.4f}",
         zorder=3,
     )
     axis.set(
-        xlabel="Known faces correctly accepted (fraction of all known faces)",
+        xlabel="Known-face acceptance rate",
         ylabel="Unknown faces rejected (fraction of held-out unknown faces)",
-        title="Unknown rejection trade-off (train-only calibration)",
+        title="Cosine-similarity rejection trade-off (train-only calibration)",
         xlim=(0, 1),
         ylim=(0, 1),
     )
@@ -171,8 +189,6 @@ def _plot_tradeoff(
 
 
 def calibrate_unknown_threshold() -> None:
-    outputs = [UNKNOWN_TRADEOFF_PATH, UNKNOWN_PLOT_PATH, UNKNOWN_CALIBRATION_PATH]
-    require_new_outputs(outputs)
     started_at = time.perf_counter()
     dataset = load_dataset()
     settings = load_joblib(FINAL_SETTINGS_PATH, "Final model settings")
@@ -219,38 +235,91 @@ def calibrate_unknown_threshold() -> None:
     unknown_model = make_classifier(
         str(settings["model_name"]),
         settings["parameters"],
-        probability=str(settings["model_name"]) == "RBF SVM",
+        probability=False,
     )
     unknown_model.fit(known_training_features, known_training_labels)
     if settings["use_flip_augmentation"]:
         if unknown_flipped is None:
             raise RuntimeError("Final settings require flip embeddings, but none were loaded.")
         unknown_features = flip_test_features(unknown_features, unknown_flipped)
-    unknown_score_matrix = class_probability_matrix(
-        unknown_model, unknown_features
-    )
-    unknown_scores = np.max(unknown_score_matrix, axis=1)
+    unknown_predictions = class_predictions(unknown_model, unknown_features)
+    unknown_scores = {
+        method: class_similarity_scores(
+            unknown_features,
+            unknown_predictions,
+            known_training_features,
+            known_training_labels,
+            method,
+        )
+        for method in known_scores
+    }
 
     table = _threshold_table(
         known_scores, known_labels, known_predictions, unknown_scores
     )
-    selected_row = table.sort_values(
-        ["harmonic_tradeoff_score", "threshold"],
-        ascending=[False, False],
-        kind="stable",
-    ).iloc[0]
-    selected_threshold = float(selected_row["threshold"])
+    method_selections: dict[str, dict[str, float]] = {}
+    for method, method_table in table.groupby("similarity_method", sort=True):
+        eligible = method_table[
+            method_table["known_acceptance_rate"] >= MIN_KNOWN_FACE_ACCEPTANCE
+        ]
+        if eligible.empty:
+            raise RuntimeError(
+                f"No {method} threshold meets the "
+                f"{MIN_KNOWN_FACE_ACCEPTANCE:.0%} known-acceptance requirement."
+            )
+        selected = eligible.sort_values(
+            [
+                "unknown_rejection_rate",
+                "known_accuracy_when_accepted",
+                "threshold",
+            ],
+            ascending=[False, False, False],
+            kind="stable",
+        ).iloc[0]
+        method_selections[method] = {
+            "threshold": float(selected["threshold"]),
+            "known_acceptance_rate": float(selected["known_acceptance_rate"]),
+            "known_accuracy_when_accepted": float(
+                selected["known_accuracy_when_accepted"]
+            ),
+            "known_correct_accept_rate": float(
+                selected["known_correct_accept_rate"]
+            ),
+            "unknown_rejection_rate": float(selected["unknown_rejection_rate"]),
+        }
+
+    selected_method = max(
+        method_selections,
+        key=lambda method: (
+            method_selections[method]["unknown_rejection_rate"],
+            method_selections[method]["known_accuracy_when_accepted"],
+            method_selections[method]["known_acceptance_rate"],
+            method == "nearest_training",
+        ),
+    )
+    selected_threshold = method_selections[selected_method]["threshold"]
+    selected_row = table[
+        (table["similarity_method"] == selected_method)
+        & np.isclose(table["threshold"], selected_threshold)
+    ].iloc[0]
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     table.to_csv(UNKNOWN_TRADEOFF_PATH, index=False)
-    _plot_tradeoff(table, selected_threshold, UNKNOWN_PLOT_PATH)
+    _plot_tradeoff(table, selected_method, selected_threshold, UNKNOWN_PLOT_PATH)
     summary = {
+        "similarity_method": selected_method,
         "threshold": selected_threshold,
-        "confidence_type": "maximum calibrated class probability",
-        "selection_rule": (
-            "Maximize the harmonic mean of known-correct-accept rate and unknown "
-            "rejection rate on train-only out-of-fold known samples and "
-            "leave-players-out train samples; ties prefer the higher threshold."
+        "similarity_definition": (
+            "Cosine similarity from the flip-averaged query embedding to the "
+            "nearest augmented train embedding or the normalized class centroid "
+            "of the SVM-predicted class."
         ),
+        "selection_rule": (
+            f"Require at least {MIN_KNOWN_FACE_ACCEPTANCE:.0%} known-face acceptance; "
+            "select the method/threshold with the greatest unknown rejection rate, "
+            "then prefer higher accepted-known accuracy and coverage."
+        ),
+        "minimum_known_face_acceptance": MIN_KNOWN_FACE_ACCEPTANCE,
+        "method_results": method_selections,
         "known_players": int(len(np.unique(known_labels))),
         "unknown_players": [
             dataset.display_names[dataset.class_folders[class_index]]
@@ -264,11 +333,11 @@ def calibrate_unknown_threshold() -> None:
         "selected_tradeoff": {
             key: float(selected_row[key])
             for key in (
+                "threshold",
                 "known_acceptance_rate",
                 "known_accuracy_when_accepted",
                 "known_correct_accept_rate",
                 "unknown_rejection_rate",
-                "harmonic_tradeoff_score",
             )
         },
         "folds": int(CV_FOLDS),
@@ -279,12 +348,16 @@ def calibrate_unknown_threshold() -> None:
         json.dump(summary, summary_file, indent=2)
         summary_file.write("\n")
 
-    print("\nUnknown threshold trade-off:")
-    print(table.to_string(index=False, float_format=lambda value: f"{value:.4f}"))
+    print("\nSelected operating points:")
     print(
-        f"\nSelected threshold={selected_threshold:.4f}; known correct-accept="
-        f"{selected_row['known_correct_accept_rate']:.4f}, unknown rejection="
-        f"{selected_row['unknown_rejection_rate']:.4f}."
+        pd.DataFrame.from_dict(method_selections, orient="index").to_string(
+            float_format=lambda value: f"{value:.4f}"
+        )
+    )
+    print(
+        f"\nSelected {selected_method} threshold={selected_threshold:.4f}; "
+        f"known acceptance={selected_row['known_acceptance_rate']:.4f}, "
+        f"unknown rejection={selected_row['unknown_rejection_rate']:.4f}."
     )
     print(f"Trade-off CSV: {UNKNOWN_TRADEOFF_PATH}")
     print(f"Trade-off chart: {UNKNOWN_PLOT_PATH}")

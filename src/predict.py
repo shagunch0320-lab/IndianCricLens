@@ -29,12 +29,19 @@ from src.config import (
     FINAL_SETTINGS_PATH,
     IMAGE_SIZE,
     MAX_PREDICT_IMAGE_SIDE,
-    UNKNOWN_PROBABILITY_THRESHOLD,
+    UNKNOWN_SIMILARITY_METHOD,
+    UNKNOWN_SIMILARITY_THRESHOLD,
+    UNKNOWN_SIMILARITY_THRESHOLD_MAX,
+    UNKNOWN_SIMILARITY_THRESHOLD_MIN,
 )
 from src.experiment_utils import (
     class_probability_matrix,
+    class_similarity_scores,
     class_score_matrix,
     load_joblib,
+    load_dataset,
+    load_flipped_embeddings,
+    prepare_training_rows,
 )
 
 
@@ -47,6 +54,8 @@ class PredictionRuntime:
     display_names: dict[str, str]
     settings: dict[str, Any]
     transform: Any
+    reference_embeddings: np.ndarray
+    reference_labels: np.ndarray
 
 
 def load_runtime() -> PredictionRuntime:
@@ -59,6 +68,21 @@ def load_runtime() -> PredictionRuntime:
             "The deployed classifier does not provide probabilities. "
             "Retrain the final model with calibrated confidence scores."
         )
+    dataset = load_dataset()
+    flipped_all = (
+        load_flipped_embeddings(dataset)
+        if settings["use_flip_augmentation"]
+        else None
+    )
+    train_indices = dataset.train_indices
+    reference_embeddings, reference_labels = prepare_training_rows(
+        dataset.embeddings[train_indices],
+        dataset.labels[train_indices],
+        flipped_all[train_indices] if flipped_all is not None else None,
+        use_cleaning=bool(settings["use_cleaning"]),
+        cleaning_threshold=settings["cleaning_threshold"],
+        use_flip_augmentation=bool(settings["use_flip_augmentation"]),
+    )
     detector = MTCNN(keep_all=True, device=DETECTOR_DEVICE)
     embedding_model = InceptionResnetV1(
         pretrained=FACENET_PRETRAINED_WEIGHTS
@@ -80,6 +104,8 @@ def load_runtime() -> PredictionRuntime:
         display_names=display_names,
         settings=settings,
         transform=transform,
+        reference_embeddings=reference_embeddings,
+        reference_labels=reference_labels,
     )
 
 
@@ -123,13 +149,18 @@ def identify_faces(
     if top_k < 1:
         raise ValueError("top_k must be at least 1.")
     if threshold is None:
-        threshold = UNKNOWN_PROBABILITY_THRESHOLD
+        threshold = UNKNOWN_SIMILARITY_THRESHOLD
     if threshold is None:
         raise RuntimeError(
-            "Unknown threshold is not configured. Run `python -m src.unknown` first."
+            "Unknown similarity threshold is not configured. "
+            "Run `python -m src.unknown` first."
         )
-    if not 0 <= threshold <= 1:
-        raise ValueError("The rejection threshold must be between 0 and 1.")
+    if not UNKNOWN_SIMILARITY_THRESHOLD_MIN <= threshold <= UNKNOWN_SIMILARITY_THRESHOLD_MAX:
+        raise ValueError(
+            "The cosine-similarity threshold must be between "
+            f"{UNKNOWN_SIMILARITY_THRESHOLD_MIN} and "
+            f"{UNKNOWN_SIMILARITY_THRESHOLD_MAX}."
+        )
 
     original = ImageOps.exif_transpose(image).convert("RGB")
     working = original.copy()
@@ -180,7 +211,15 @@ def identify_faces(
         predicted_class = int(class_ids[best_index])
         predicted_index = int(np.flatnonzero(class_ids == predicted_class)[0])
         confidence = float(probability_matrix[0, predicted_index])
-        max_probability = float(np.max(probability_matrix[0]))
+        similarity_score = float(
+            class_similarity_scores(
+                face_embedding[np.newaxis, :],
+                np.asarray([predicted_class]),
+                runtime.reference_embeddings,
+                runtime.reference_labels,
+                UNKNOWN_SIMILARITY_METHOD,
+            )[0]
+        )
         candidate_indices = np.argsort(score_vector)[::-1][: min(top_k, len(class_ids))]
 
         candidates: list[dict[str, Any]] = []
@@ -196,7 +235,7 @@ def identify_faces(
         predicted_folder = str(runtime.label_encoder.inverse_transform([predicted_class])[0])
         predicted_name = (
             runtime.display_names[predicted_folder]
-            if max_probability >= threshold
+            if similarity_score >= threshold
             else "Unknown"
         )
         bbox = (
@@ -210,7 +249,8 @@ def identify_faces(
                 "face_index": len(results) + 1,
                 "predicted_name": predicted_name,
                 "confidence": confidence,
-                "max_probability": max_probability,
+                "cosine_similarity": similarity_score,
+                "similarity_method": UNKNOWN_SIMILARITY_METHOD,
                 "bbox": bbox,
                 "candidates": candidates,
                 "detection_confidence": float(detection_probability),

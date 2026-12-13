@@ -8,7 +8,13 @@ from io import BytesIO
 import streamlit as st
 from PIL import Image, UnidentifiedImageError
 
-from src.config import DEFAULT_TOP_K, UNKNOWN_PROBABILITY_THRESHOLD
+from src.config import (
+    DEFAULT_TOP_K,
+    UNKNOWN_SIMILARITY_METHOD,
+    UNKNOWN_SIMILARITY_THRESHOLD,
+    UNKNOWN_SIMILARITY_THRESHOLD_MAX,
+    UNKNOWN_SIMILARITY_THRESHOLD_MIN,
+)
 from src.predict import annotate_image, identify_faces, load_runtime
 
 st.set_page_config(page_title="Indian Cricket Face ID", page_icon="🏏", layout="wide")
@@ -25,21 +31,28 @@ st.caption(
 )
 st.info(
     "This project recognizes only the players in its training set. "
-    "Other people are labeled Unknown when confidence is below the selected threshold."
+    "Faces with low cosine similarity to the predicted player's training references "
+    "are labeled Unknown."
 )
 
-default_threshold = UNKNOWN_PROBABILITY_THRESHOLD
+default_threshold = UNKNOWN_SIMILARITY_THRESHOLD
 if default_threshold is None:
-    st.error("Unknown threshold is not configured. Run `python -m src.unknown` first.")
+    st.error(
+        "Unknown similarity threshold is not configured. "
+        "Run `python -m src.unknown` first."
+    )
     st.stop()
 
 threshold = st.sidebar.slider(
-    "Unknown rejection threshold",
-    min_value=0.0,
-    max_value=1.0,
+    "Unknown cosine-similarity threshold",
+    min_value=UNKNOWN_SIMILARITY_THRESHOLD_MIN,
+    max_value=UNKNOWN_SIMILARITY_THRESHOLD_MAX,
     value=float(default_threshold),
     step=0.01,
-    help="Predictions below this maximum class probability are labeled Unknown.",
+    help=(
+        "Predictions with lower cosine similarity to the predicted class's "
+        f"{UNKNOWN_SIMILARITY_METHOD.replace('_', ' ')} reference are labeled Unknown."
+    ),
 )
 
 try:
@@ -86,8 +99,9 @@ if uploaded_file is not None:
                 f"{result['bbox']}"
             )
             st.caption(
-                "Maximum class probability used for Unknown rejection: "
-                f"{result['max_probability']:.1%}"
+                "Cosine similarity to the predicted-class training reference "
+                f"({result['similarity_method']}): "
+                f"{result['cosine_similarity']:.3f}"
             )
             candidate_rows = "".join(
                 "<tr>"

@@ -21,6 +21,7 @@ reports/*
 !reports/improvement_results.csv
 !reports/improvement_selection.json
 !reports/final_metrics.json
+!reports/final_pipeline_test.json
 !reports/per_class_metrics_final.csv
 !reports/top_confusions_final.csv
 !reports/f1_best_worst.png

@@ -1,0 +1,16 @@
+{
+  "model": "RBF SVM",
+  "setting": "flip_only",
+  "similarity_method": "nearest_training",
+  "similarity_threshold": 0.6396822333335876,
+  "test_rows": 1204,
+  "test_rows_used_for_fitting": false,
+  "train_reference_rows": 10004,
+  "accepted_test_faces": 1043,
+  "classifier_correct_test_faces_before_rejection": 957,
+  "correct_test_faces_rejected_as_unknown": 18,
+  "test_face_acceptance_rate": 0.8662790697674418,
+  "top1_accuracy_among_accepted_faces": 0.900287631831256,
+  "overall_top1_accuracy_unknown_counts_as_wrong": 0.7799003322259136,
+  "correctly_classified_test_face_rejection_rate": 0.018808777429467086
+}

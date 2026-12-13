@@ -241,6 +241,48 @@ def normalize_rows(features: np.ndarray) -> np.ndarray:
     return features / norms
 
 
+def class_similarity_scores(
+    queries: np.ndarray,
+    predicted_labels: np.ndarray,
+    reference_embeddings: np.ndarray,
+    reference_labels: np.ndarray,
+    method: str,
+) -> np.ndarray:
+    if queries.ndim != 2 or reference_embeddings.ndim != 2:
+        raise ValueError("Query and reference embeddings must be two-dimensional.")
+    if queries.shape[1] != reference_embeddings.shape[1]:
+        raise ValueError("Query and reference embedding dimensions must match.")
+    if len(predicted_labels) != len(queries):
+        raise ValueError("One predicted class label is required per query.")
+    if len(reference_labels) != len(reference_embeddings):
+        raise ValueError("One class label is required per reference embedding.")
+    if method not in {"nearest_training", "class_centroid"}:
+        raise ValueError(f"Unsupported cosine-similarity method: {method!r}")
+
+    normalized_queries = normalize_rows(queries)
+    normalized_references = normalize_rows(reference_embeddings)
+    scores = np.empty(len(queries), dtype=np.float64)
+    for index, class_label in enumerate(predicted_labels):
+        class_references = normalized_references[reference_labels == class_label]
+        if not len(class_references):
+            raise ValueError(
+                f"No train reference embeddings for predicted class {class_label}."
+            )
+        if method == "nearest_training":
+            scores[index] = np.max(class_references @ normalized_queries[index])
+        else:
+            centroid = class_references.mean(axis=0)
+            centroid_norm = np.linalg.norm(centroid)
+            if centroid_norm == 0:
+                raise ValueError(
+                    f"Class {class_label} has a zero-length embedding centroid."
+                )
+            scores[index] = float(
+                normalized_queries[index] @ (centroid / centroid_norm)
+            )
+    return np.clip(scores, -1.0, 1.0)
+
+
 def flip_test_features(
     features: np.ndarray, flipped_features: np.ndarray
 ) -> np.ndarray:

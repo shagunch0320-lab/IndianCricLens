@@ -1,7 +1,25 @@
 {
-  "threshold": 0.31636915596846377,
-  "confidence_type": "maximum calibrated class probability",
-  "selection_rule": "Maximize the harmonic mean of known-correct-accept rate and unknown rejection rate on train-only out-of-fold known samples and leave-players-out train samples; ties prefer the higher threshold.",
+  "similarity_method": "nearest_training",
+  "threshold": 0.6396822333335876,
+  "similarity_definition": "Cosine similarity from the flip-averaged query embedding to the nearest augmented train embedding or the normalized class centroid of the SVM-predicted class.",
+  "selection_rule": "Require at least 85% known-face acceptance; select the method/threshold with the greatest unknown rejection rate, then prefer higher accepted-known accuracy and coverage.",
+  "minimum_known_face_acceptance": 0.85,
+  "method_results": {
+    "class_centroid": {
+      "threshold": 0.5499088168144226,
+      "known_acceptance_rate": 0.8501664816870145,
+      "known_accuracy_when_accepted": 0.877023498694517,
+      "known_correct_accept_rate": 0.7456159822419534,
+      "unknown_rejection_rate": 0.3501006036217304
+    },
+    "nearest_training": {
+      "threshold": 0.6396822333335876,
+      "known_acceptance_rate": 0.8501664816870145,
+      "known_accuracy_when_accepted": 0.9140992167101828,
+      "known_correct_accept_rate": 0.7771365149833518,
+      "unknown_rejection_rate": 0.5553319919517102
+    }
+  },
   "known_players": 271,
   "unknown_players": [
     "Abhijit Kale",
@@ -39,13 +57,13 @@
   "unknown_train_faces": 497,
   "known_oof_accuracy_before_rejection": 0.7940066592674806,
   "selected_tradeoff": {
-    "known_acceptance_rate": 0.43218645948945617,
-    "known_accuracy_when_accepted": 0.827426810477658,
-    "known_correct_accept_rate": 0.35760266370699223,
-    "unknown_rejection_rate": 0.38832997987927564,
-    "harmonic_tradeoff_score": 0.372333444302606
+    "threshold": 0.6396822333335876,
+    "known_acceptance_rate": 0.8501664816870145,
+    "known_accuracy_when_accepted": 0.9140992167101828,
+    "known_correct_accept_rate": 0.7771365149833518,
+    "unknown_rejection_rate": 0.5553319919517102
   },
   "folds": 3,
   "random_seed": 42,
-  "runtime_seconds": 229.29411983300815
+  "runtime_seconds": 54.24065329198493
 }
