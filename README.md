@@ -131,7 +131,8 @@ Cosine KNN's CV advantage over RBF SVM in that setting was only 0.0014, below
 the configured 0.01 margin for calling KNN clearly better. The final model is
 therefore a flip-augmented RBF SVM (`C=10`, `gamma=scale`). Its SVM
 decision-function ranking determines the predicted class; CV-calibrated
-probabilities provide confidence scores and Unknown rejection.
+probabilities provide displayed confidence scores, while cosine similarity
+drives Unknown rejection.
 
 | Final model test metric | Result |
 |---|---:|
@@ -212,6 +213,59 @@ reports mean and standard deviation for top-1 and top-5 accuracy;
 | 100 | 0.8050 ± 0.0238 | 0.8692 ± 0.0076 |
 | 200 | 0.8004 ± 0.0166 | 0.8537 ± 0.0088 |
 | 301 (all) | 0.7949 ± 0.0000 | 0.8513 ± 0.0000 |
+
+## Deployment
+
+The self-contained Streamlit bundle is in `deploy/`. From the project root,
+rebuild it from the existing final model and train embeddings (this does not
+retrain or change the model):
+
+```bash
+python -m src.package_deploy
+```
+
+The app loads only these five model artifacts:
+
+| Runtime artifact | Size |
+|---|---:|
+| `deploy/models/final_classifier.joblib` | 44,248,575 bytes (42.2 MiB) |
+| `deploy/models/final_label_encoder.joblib` | 4,400 bytes |
+| `deploy/models/class_display_names.joblib` | 4,487 bytes |
+| `deploy/models/final_reference_embeddings.npz` | 18,982,629 bytes (18.1 MiB) |
+| `deploy/models/final_model_settings.joblib` | 329 bytes |
+
+Each bundled artifact is below 100 MB. The FaceNet VGGFace2 checkpoint is a
+separate runtime download (111,898,327 bytes / 106.7 MiB); `facenet-pytorch`
+downloads it to the Torch cache on first startup, so it is not committed in
+the bundle. Internet access is needed for that first download. The bundle
+contains only `app.py`, the imported modules in `src/`, the five artifacts,
+and `deploy/requirements.txt`; it does not include raw images, processed
+datasets, or experiment reports.
+
+The deployment requirements are pinned in `deploy/requirements.txt`; the
+bundle contains the same pins as `deploy/requirements.txt`. Linux installs use
+the CPU-only PyTorch wheels. To test locally with Python 3.11:
+
+```bash
+python3.11 -m venv .venv-deploy
+source .venv-deploy/bin/activate
+python -m pip install -r deploy/requirements.txt
+python -m streamlit run deploy/app.py
+```
+
+To deploy, push the repository to GitHub, create a Streamlit Community Cloud
+app, select the repository and branch, set the main file to `deploy/app.py`,
+and choose Python 3.11 in the app settings. Community Cloud reads
+`deploy/requirements.txt` next to the entrypoint. The app keeps uploads in
+memory, shows that it recognizes only training-set players, and downsizes
+images with a longest side above 1280 pixels before detection.
+
+For a local upload smoke test using `data/raw/virat_kohli/Image_10.jpg`
+(1600 × 1000), the Streamlit process peaked at **675.39 MiB RSS** during its
+initial model load and image processing. A subsequent upload smoke test on the
+packaged app measured **511.89 MiB RSS** while processing `Image_11.jpg`
+(1600 × 1000). These are local Apple Silicon measurements (FaceNet on MPS
+when available, MTCNN on CPU); Community Cloud memory use can differ.
 
 ## Limitations, ethics, and future work
 

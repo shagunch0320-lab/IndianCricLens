@@ -1,0 +1,16 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+numpy==1.26.4
+Pillow==10.2.0
+scipy==1.17.1
+torch==2.2.2+cpu; sys_platform == "linux"
+torchvision==0.17.2+cpu; sys_platform == "linux"
+torch==2.2.2; sys_platform != "linux"
+torchvision==0.17.2; sys_platform != "linux"
+facenet-pytorch==2.6.0
+scikit-learn==1.9.1
+joblib==1.6.0
+requests==2.34.2
+pandas==2.3.3
+pyarrow==26.0.1
+streamlit==1.68.0

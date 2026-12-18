@@ -1,4 +1,5 @@
 .venv/
+.venv-deploy/
 __pycache__/
 *.py[cod]
 .DS_Store
@@ -31,3 +32,9 @@ reports/*
 !reports/unknown_calibration.json
 !reports/scaling_results.csv
 !reports/scaling.png
+
+# The deployment bundle is intentionally versioned independently of local data.
+!deploy/
+!deploy/**
+deploy/__pycache__/
+deploy/**/__pycache__/

@@ -32,6 +32,7 @@ from src.config import (
     IMAGE_SIZE,
     MIN_TRAIN_FACES_AFTER_CLEANING,
     PROBABILITY_CALIBRATION_FOLDS,
+    REFERENCE_EMBEDDINGS_PATH,
     SVC_CACHE_SIZE_MB,
     SPLIT_MANIFEST_PATH,
 )
@@ -161,6 +162,28 @@ def load_flipped_embeddings(
     if not np.isfinite(flipped).all():
         raise ValueError(f"Flipped embeddings contain NaN or infinity: {path}")
     return flipped
+
+
+def load_reference_embeddings(
+    path: Path = REFERENCE_EMBEDDINGS_PATH,
+) -> tuple[np.ndarray, np.ndarray]:
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Final train reference embeddings are missing: {path}. "
+            "Run `python -m src.package_deploy` to prepare them."
+        )
+    with np.load(path, allow_pickle=False) as archive:
+        if not {"embeddings", "labels"}.issubset(archive.files):
+            raise ValueError(
+                f"Reference embedding archive must contain 'embeddings' and 'labels': {path}"
+            )
+        embeddings = archive["embeddings"]
+        labels = archive["labels"]
+    if embeddings.ndim != 2 or labels.ndim != 1 or len(labels) != len(embeddings):
+        raise ValueError(f"Invalid reference embedding shapes in {path}.")
+    if not len(embeddings) or not np.isfinite(embeddings).all():
+        raise ValueError(f"Reference embeddings are empty or contain non-finite values: {path}")
+    return embeddings, labels
 
 
 def generate_flipped_embeddings(

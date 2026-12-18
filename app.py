@@ -34,6 +34,10 @@ st.info(
     "Faces with low cosine similarity to the predicted player's training references "
     "are labeled Unknown."
 )
+st.caption(
+    "Uploads are processed in memory and not saved. Images are downscaled to a "
+    "maximum 1280-pixel longest side before face detection."
+)
 
 default_threshold = UNKNOWN_SIMILARITY_THRESHOLD
 if default_threshold is None:
@@ -87,7 +91,7 @@ if uploaded_file is not None:
         st.image(
             annotate_image(original, predictions),
             caption="Detected faces and predictions",
-            use_container_width=True,
+            width="stretch",
         )
         for result in predictions:
             st.subheader(

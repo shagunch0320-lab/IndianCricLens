@@ -29,6 +29,7 @@ from src.config import (
     FINAL_SETTINGS_PATH,
     IMAGE_SIZE,
     MAX_PREDICT_IMAGE_SIDE,
+    REFERENCE_EMBEDDINGS_PATH,
     UNKNOWN_SIMILARITY_METHOD,
     UNKNOWN_SIMILARITY_THRESHOLD,
     UNKNOWN_SIMILARITY_THRESHOLD_MAX,
@@ -36,12 +37,10 @@ from src.config import (
 )
 from src.experiment_utils import (
     class_probability_matrix,
-    class_similarity_scores,
     class_score_matrix,
     load_joblib,
-    load_dataset,
-    load_flipped_embeddings,
-    prepare_training_rows,
+    load_reference_embeddings,
+    class_similarity_scores,
 )
 
 
@@ -68,21 +67,15 @@ def load_runtime() -> PredictionRuntime:
             "The deployed classifier does not provide probabilities. "
             "Retrain the final model with calibrated confidence scores."
         )
-    dataset = load_dataset()
-    flipped_all = (
-        load_flipped_embeddings(dataset)
-        if settings["use_flip_augmentation"]
-        else None
+    reference_embeddings, reference_labels = load_reference_embeddings(
+        REFERENCE_EMBEDDINGS_PATH
     )
-    train_indices = dataset.train_indices
-    reference_embeddings, reference_labels = prepare_training_rows(
-        dataset.embeddings[train_indices],
-        dataset.labels[train_indices],
-        flipped_all[train_indices] if flipped_all is not None else None,
-        use_cleaning=bool(settings["use_cleaning"]),
-        cleaning_threshold=settings["cleaning_threshold"],
-        use_flip_augmentation=bool(settings["use_flip_augmentation"]),
-    )
+    if not np.array_equal(
+        np.unique(reference_labels), np.asarray(classifier.classes_)
+    ):
+        raise ValueError(
+            "Final train reference labels do not match the deployed classifier classes."
+        )
     detector = MTCNN(keep_all=True, device=DETECTOR_DEVICE)
     embedding_model = InceptionResnetV1(
         pretrained=FACENET_PRETRAINED_WEIGHTS
