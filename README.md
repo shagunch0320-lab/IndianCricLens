@@ -1,5 +1,7 @@
 # Indian Cricket Team Member Face Identification
 
+**Live demo:** https://indiancriclens-2005.streamlit.app
+
 This project detects faces in an image and identifies each face as one of the
 301 players retained from the Indian cricketer image dataset. Faces with low
 cosine similarity to the predicted player's training embeddings are labeled
